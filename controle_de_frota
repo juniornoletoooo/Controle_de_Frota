@@ -1,0 +1,95 @@
+import sqlite3 as db
+
+DB_FILE = "oficina.db"
+
+def conectar():
+    return db.connect(DB_FILE)
+
+def criar_schema():
+    with conectar() as conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS Pessoa (
+                CPF        TEXT PRIMARY KEY,
+                Nome       TEXT NOT NULL,
+                Nascimento TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS Veiculo (
+                Placa            TEXT PRIMARY KEY,
+                Cor              TEXT NOT NULL,
+                CPF_Proprietario TEXT NOT NULL,
+                FOREIGN KEY (CPF_Proprietario) REFERENCES Pessoa(CPF) ON DELETE CASCADE
+            );
+        """)
+
+def cadastrar_pessoa(cpf, nome, nascimento):
+    try:
+        with conectar() as conn:
+            conn.execute("INSERT INTO Pessoa VALUES (?, ?, ?)", (cpf, nome, nascimento))
+            return True
+    except db.Error:
+        return False
+
+def cadastrar_veiculo(placa, cor, cpf):
+    try:
+        with conectar() as conn:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("INSERT INTO Veiculo VALUES (?, ?, ?)", (placa, cor, cpf))
+            return True
+    except db.Error:
+        return False
+
+def listar_relatorio():
+    with conectar() as conn:
+        rows = conn.execute("""
+            SELECT p.Nome, v.Placa, v.Cor
+            FROM Veiculo v
+            INNER JOIN Pessoa p ON v.CPF_Proprietario = p.CPF
+            ORDER BY p.Nome, v.Placa
+        """).fetchall()
+
+    sep = "─" * 54
+    print(f"\n{sep}\n  {'PROPRIETÁRIO':<20} {'PLACA':<12} COR\n{sep}")
+    for nome, placa, cor in rows or [("  Nenhum veículo cadastrado.", "", "")]:
+        print(f"  {nome:<20} {placa:<12} {cor}")
+    print(f"{sep}\n")
+
+def menu_pessoa():
+    cadastrar_pessoa(
+        input("CPF: ").strip(),
+        input("Nome: ").strip(),
+        input("Nascimento (DD/MM/AAAA): ").strip()
+    )
+
+def menu_veiculo():
+    cadastrar_veiculo(
+        input("Placa: ").strip().upper(),
+        input("Cor: ").strip(),
+        input("CPF do proprietário: ").strip()
+    )
+
+def main():
+    criar_schema()
+    opcoes = {
+        "1": ("Cadastrar Pessoa",  menu_pessoa),
+        "2": ("Cadastrar Veículo", menu_veiculo),
+        "3": ("Listar Relatório",  listar_relatorio),
+        "4": ("Sair",              None),
+    }
+    while True:
+        print("\n╔══════════════════════════════════╗")
+        print("║   GESTÃO DE CLIENTES E VEÍCULOS  ║")
+        print("╠══════════════════════════════════╣")
+        for k, (desc, _) in opcoes.items():
+            print(f"║  [{k}] {desc:<28}║")
+        print("╚══════════════════════════════════╝")
+
+        escolha = input("Opção: ").strip()
+        if escolha not in opcoes:
+            continue
+        desc, acao = opcoes[escolha]
+        if acao is None:
+            break
+        acao()
+
+if __name__ == "__main__":
+    main()
